@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "course-recommender"
+version = "0.1.0"
+description = "AI-Powered Online Learning Course Recommendation System (Big Data Management project)"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "polars>=1.30",
+    "pyarrow>=18",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "alembic>=1.14",
+    "pydantic-settings>=2.6",
+    "lingua-language-detector>=2.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=6"]
+# torch is installed separately from the CUDA wheel index (see README / docs/ML.md)
+ml = [
+    "numpy>=2",
+    "scikit-learn>=1.6",
+    "transformers>=4.50",
+    "sentence-transformers>=4",
+    "accelerate>=1.5",
+    "joblib>=1.4",
+]
+
+[tool.setuptools.packages.find]
+include = ["pipeline*", "backend*", "ml*"]
+
+[tool.setuptools.package-data]
+pipeline = ["mappings/*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = ["db: tests that need the local PostgreSQL test database"]

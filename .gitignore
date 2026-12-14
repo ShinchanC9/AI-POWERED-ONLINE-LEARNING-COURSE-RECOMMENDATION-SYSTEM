@@ -1,0 +1,46 @@
+# --- Secrets: never commit ---
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+
+# --- Data: raw/clean/processed datasets are not redistributed via git ---
+data/
+*.zip
+*.csv
+*.parquet
+# ...except the small, human-reviewed mapping tables that are part of the code
+!pipeline/mappings/*.csv
+artifacts/
+
+# --- Local infrastructure (portable toolchains + DB cluster live inside the project folder) ---
+tools/
+.pgdata/
+.tmp/
+.cache/
+logs/
+
+# --- Python ---
+.venv/
+__pycache__/
+*.egg-info/
+build/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Node ---
+node_modules/
+dist/
+*.log
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
