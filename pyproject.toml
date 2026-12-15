@@ -27,6 +27,8 @@ ml = [
     "sentence-transformers>=4",
     "accelerate>=1.5",
     "joblib>=1.4",
+    "sentencepiece>=0.2",   # tokenizers of XLM-R based models without tokenizer.json
+    "protobuf>=5",
 ]
 
 [tool.setuptools.packages.find]

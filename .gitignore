@@ -13,6 +13,7 @@ data/
 *.parquet
 # ...except the small, human-reviewed mapping tables that are part of the code
 !pipeline/mappings/*.csv
+!eval/*.csv
 artifacts/
 
 # --- Local infrastructure (portable toolchains + DB cluster live inside the project folder) ---
