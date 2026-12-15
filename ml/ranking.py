@@ -74,12 +74,20 @@ def level_score(course_rank: int | None, user_level: int | None) -> float:
     return {0: 1.0, 1: 0.5}.get(abs(course_rank - user_level), 0.0)
 
 
+# Words too common in this catalogue's skill names to justify a "covers what you asked" claim on their own
+# ("data" alone would match "Big Data", "Missing Data", "Data Model" for any data-related request).
+GENERIC_SKILL_WORDS = {"data", "analysis", "management", "development", "design", "science", "skills",
+                       "general", "basic", "basics", "introduction", "advanced", "applied", "theory", "systems"}
+
+
 def matched_skills(query_terms: set[str], skills: tuple[str, ...], limit: int = 5) -> list[str]:
-    """Course skills that share a word with the user's request (case-insensitive)."""
+    """Course skills the user's request mentions (case-insensitive): either every word of the
+    skill appears in the request, or they share at least one specific (non-generic) word."""
     out = []
     for s in skills:
         words = {w for w in s.casefold().replace("-", " ").split() if len(w) > 2}
-        if words & query_terms:
+        shared = words & query_terms
+        if words and (words <= query_terms or shared - GENERIC_SKILL_WORDS):
             out.append(s)
         if len(out) >= limit:
             break

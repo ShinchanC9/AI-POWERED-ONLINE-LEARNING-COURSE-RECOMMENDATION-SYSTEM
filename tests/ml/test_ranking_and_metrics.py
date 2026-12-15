@@ -82,6 +82,15 @@ def test_off_topic_courses_are_dropped_even_if_highly_rated():
     assert [r.slug for r in out] == ["on"]
 
 
+def test_matched_skills_ignores_generic_word_overlap():
+    from ml.ranking import matched_skills, query_terms
+
+    terms = query_terms("become a data scientist with python and statistics")
+    skills = ("Big Data", "Missing Data", "Python Programming", "General Statistics", "Data Model")
+    assert matched_skills(terms, skills) == ["Python Programming", "General Statistics"]
+    assert matched_skills(query_terms("big data engineering"), skills) == ["Big Data"]
+
+
 def test_rank_orders_by_combined_score_and_explains_with_data():
     signals = {
         "py-a": sig("py-a", rating=4.8, n_reviews=400, avg_stars=4.8, share_positive=0.95, share_negative=0.02,

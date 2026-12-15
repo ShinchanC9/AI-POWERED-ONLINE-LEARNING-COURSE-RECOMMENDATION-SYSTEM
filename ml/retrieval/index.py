@@ -92,6 +92,15 @@ class CourseIndex:
         e = self.embeddings @ self.embeddings.T
         return e if mode == "embedding" else self.alpha * e + (1 - self.alpha) * t
 
+    def item_scores(self, slug: str, mode: str = "blend") -> np.ndarray:
+        """Similarity of one course to every course (one row of ``item_similarity``)."""
+        i = self.slugs.index(slug)
+        t = np.asarray((self.tfidf_matrix @ self.tfidf_matrix[i].T).todense()).ravel()
+        if mode == "tfidf" or self.embeddings is None:
+            return t
+        e = self.embeddings @ self.embeddings[i]
+        return e if mode == "embedding" else self.alpha * e + (1 - self.alpha) * t
+
     def search(self, query: str, k: int = 10, mode: str = "blend") -> list[tuple[str, float]]:
         s = self.scores(query, mode)
         top = np.argsort(-s)[:k]

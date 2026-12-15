@@ -176,6 +176,10 @@ def publish(conn: psycopg.Connection, run_id: str, tables: dict[str, pl.DataFram
         counts["reviews_removed"] = cur.rowcount
 
         cur.execute("REFRESH MATERIALIZED VIEW course_review_stats")
+        # Removed reviews cascade out of review_sentiment; keep the per-course aggregate consistent.
+        cur.execute("SELECT to_regclass('course_sentiment') IS NOT NULL")
+        if cur.fetchone()[0]:
+            cur.execute("REFRESH MATERIALIZED VIEW course_sentiment")
 
         # --- post-load integrity checks inside the same transaction
         cur.execute("SELECT count(*) FROM courses WHERE is_active")

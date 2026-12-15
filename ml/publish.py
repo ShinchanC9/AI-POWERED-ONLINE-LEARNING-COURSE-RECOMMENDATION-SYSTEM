@@ -74,6 +74,7 @@ def publish_sentiment() -> str:
         cur.execute("INSERT INTO review_sentiment SELECT s.review_key, %s, s.label, s.p_negative, s.p_neutral, "
                     "s.p_positive FROM stg s JOIN reviews r USING (review_key)", (pred.version,))
         n = cur.rowcount
+        cur.execute("REFRESH MATERIALIZED VIEW course_sentiment")
     log.info("published %d review predictions (agreement with star labels %.3f)", n, agree)
     return pred.version
 
