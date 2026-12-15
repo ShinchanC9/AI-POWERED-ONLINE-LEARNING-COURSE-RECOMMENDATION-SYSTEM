@@ -1,0 +1,27 @@
+#!/usr/sbin/nft -f
+# Inbound guard for the BigData WSL distro (installed as /etc/nftables.conf).
+#
+# The distro serves nothing to other machines: every daemon is meant for
+# loopback. Most bind 127.0.0.1, but YARN's ShuffleHandler (port 13562) has
+# no bind-address setting in Hadoop 3.4 and listens on all interfaces. This ruleset
+# refuses any new inbound connection that does not arrive on loopback, so a
+# wildcard listener is still unreachable from the network. It is a second
+# layer: the Hyper-V firewall (.wslconfig firewall=true) blocks inbound first.
+# Outbound traffic (e.g. Spark -> Windows PostgreSQL 127.0.0.1:5433) is untouched.
+
+flush ruleset
+
+table inet bigdata_guard {
+  chain input {
+    type filter hook input priority filter; policy drop;
+    iif "lo" accept
+    # Mirrored networking routes TCP/UDP to 127.0.0.1 through the host's
+    # loopback (dev loopback0, routing table 127), so local traffic re-enters
+    # there. Accept it only when both ends are loopback addresses.
+    iifname "loopback0" ip saddr 127.0.0.0/8 ip daddr 127.0.0.0/8 accept
+    iifname "loopback0" ip6 saddr ::1 ip6 daddr ::1 accept
+    ct state established,related accept
+    ct state invalid drop
+    meta l4proto { icmp, ipv6-icmp } accept
+  }
+}

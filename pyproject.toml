@@ -38,7 +38,7 @@ ml = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["pipeline*", "backend*", "ml*", "llm*"]
+include = ["pipeline*", "backend*", "ml*", "llm*", "bigdata*"]
 
 [tool.setuptools.package-data]
 pipeline = ["mappings/*.csv"]
@@ -47,4 +47,7 @@ pipeline = ["mappings/*.csv"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "-ra"
-markers = ["db: tests that need the local PostgreSQL test database"]
+markers = [
+    "db: tests that need the local PostgreSQL test database",
+    "bigdata: tests that need the running WSL Hadoop/Hive/Spark cluster",
+]

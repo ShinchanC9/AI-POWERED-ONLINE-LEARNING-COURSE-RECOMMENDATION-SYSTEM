@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Single-node development cluster (WSL2). Every endpoint is loopback-only; see docs/BIGDATA.md. -->
+<configuration>
+  <property><name>fs.defaultFS</name><value>hdfs://localhost:9000</value></property>
+  <property><name>hadoop.tmp.dir</name><value>/data/hadoop/tmp</value></property>
+
+  <!-- Simple (non-Kerberos) authentication: acceptable only for a single-user development node. -->
+  <property><name>hadoop.security.authentication</name><value>simple</value></property>
+  <property><name>hadoop.security.authorization</name><value>true</value></property>
+  <!-- Web UIs and REST APIs require an explicit user.name; no anonymous access. -->
+  <property><name>hadoop.http.authentication.type</name><value>simple</value></property>
+  <property><name>hadoop.http.authentication.simple.anonymous.allowed</name><value>false</value></property>
+  <property><name>hadoop.http.staticuser.user</name><value>hadoop</value></property>
+  <!-- Hive services run as "hadoop". The metastore's notification API (used by HiveServer2)
+       stays authorization-checked: it admits only proxy users, so "hadoop" is one, but only
+       from loopback and only for members of the hadoop group. -->
+  <property><name>hadoop.proxyuser.hadoop.hosts</name><value>127.0.0.1,localhost</value></property>
+  <property><name>hadoop.proxyuser.hadoop.groups</name><value>hadoop</value></property>
+  <!-- No cross-origin access: a web page cannot script the cluster's REST APIs. -->
+  <property><name>hadoop.http.cross-origin.enabled</name><value>false</value></property>
+
+  <property><name>fs.permissions.umask-mode</name><value>027</value></property>
+  <property><name>fs.trash.interval</name><value>1440</value></property>
+</configuration>

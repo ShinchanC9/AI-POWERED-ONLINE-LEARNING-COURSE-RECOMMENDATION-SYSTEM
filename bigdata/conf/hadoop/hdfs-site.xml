@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Pseudo-distributed HDFS: one NameNode, one DataNode, replication 1 (no fault tolerance). -->
+<configuration>
+  <property><name>dfs.replication</name><value>1</value></property>
+  <property><name>dfs.namenode.name.dir</name><value>file:///data/hadoop/dfs/name</value></property>
+  <property><name>dfs.datanode.data.dir</name><value>file:///data/hadoop/dfs/data</value></property>
+  <property><name>dfs.namenode.checkpoint.dir</name><value>file:///data/hadoop/dfs/namesecondary</value></property>
+
+  <!-- NameNode -->
+  <property><name>dfs.namenode.rpc-bind-host</name><value>127.0.0.1</value></property>
+  <property><name>dfs.namenode.servicerpc-bind-host</name><value>127.0.0.1</value></property>
+  <property><name>dfs.namenode.lifeline.rpc-bind-host</name><value>127.0.0.1</value></property>
+  <property><name>dfs.namenode.http-bind-host</name><value>127.0.0.1</value></property>
+  <property><name>dfs.namenode.https-bind-host</name><value>127.0.0.1</value></property>
+  <property><name>dfs.namenode.http-address</name><value>127.0.0.1:9870</value></property>
+  <property><name>dfs.namenode.https-address</name><value>127.0.0.1:9871</value></property>
+  <property><name>dfs.namenode.secondary.http-address</name><value>127.0.0.1:9868</value></property>
+  <property><name>dfs.namenode.secondary.https-address</name><value>127.0.0.1:9869</value></property>
+
+  <!-- DataNode: bound to loopback and advertised as "localhost" so WebHDFS redirects
+       resolve from Windows (mirrored networking) and never point at a LAN address. -->
+  <property><name>dfs.datanode.address</name><value>127.0.0.1:9866</value></property>
+  <property><name>dfs.datanode.http.address</name><value>127.0.0.1:9864</value></property>
+  <property><name>dfs.datanode.https.address</name><value>127.0.0.1:9865</value></property>
+  <property><name>dfs.datanode.ipc.address</name><value>127.0.0.1:9867</value></property>
+  <property><name>dfs.datanode.hostname</name><value>localhost</value></property>
+  <property><name>dfs.client.use.datanode.hostname</name><value>true</value></property>
+  <property><name>dfs.datanode.use.datanode.hostname</name><value>true</value></property>
+
+  <!-- Permissions and ACLs are enforced (identities are still "simple"; see core-site.xml). -->
+  <property><name>dfs.permissions.enabled</name><value>true</value></property>
+  <property><name>dfs.namenode.acls.enabled</name><value>true</value></property>
+  <property><name>dfs.webhdfs.enabled</name><value>true</value></property>
+  <property><name>dfs.webhdfs.rest-csrf.enabled</name><value>true</value></property>
+</configuration>

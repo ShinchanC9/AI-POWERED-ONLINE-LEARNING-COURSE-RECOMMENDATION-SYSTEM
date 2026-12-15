@@ -1,0 +1,4 @@
+# Files executed or read inside WSL (Linux) must keep LF line endings.
+bigdata/conf/** text eol=lf
+bigdata/jobs/** text eol=lf
+*.sh            text eol=lf
