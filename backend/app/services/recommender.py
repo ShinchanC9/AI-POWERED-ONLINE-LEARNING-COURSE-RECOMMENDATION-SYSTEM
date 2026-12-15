@@ -128,6 +128,23 @@ class Recommender:
         return rank(self.query_candidates(conn, query), self.signals, query=query, user_level=level,
                     exclude=exclude, prior_mean=self.prior_mean, k=k)
 
+    def rank_given(self, conn: Connection, query: str, slugs: list[str], *, level: int | None) -> list[Ranked]:
+        """Score and order a given set of courses for a query (used to ground LLM explanations:
+        the same ranker and template reasons the user saw, recomputed server-side)."""
+        slugs = [s for s in dict.fromkeys(slugs) if s in self.signals]
+        if not slugs:
+            return []
+        if self.index is not None:
+            pos = {s: i for i, s in enumerate(self.index.slugs)}
+            with self._lock:
+                scores = self.index.scores(query)
+            cands = [(s, max(float(scores[pos[s]]), 1e-6) if s in pos else 1e-6) for s in slugs]
+        else:
+            ft = {r["slug"]: r["score"] for r in rows(conn, FULLTEXT_SQL, q=query, n=CANDIDATES)}
+            cands = [(s, max(ft.get(s, 0.0), 1e-6)) for s in slugs]
+        return rank(cands, self.signals, query=query, user_level=level, prior_mean=self.prior_mean,
+                    k=len(cands), min_relative_relevance=0.0)
+
     def similar(self, slug: str, *, k: int) -> list[Ranked] | None:
         """Courses similar to one course; None when no index is loaded or the slug is unknown."""
         if self.index is None or slug not in self.signals or slug not in self.index.slugs:

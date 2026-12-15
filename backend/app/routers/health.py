@@ -19,4 +19,5 @@ def health(request: Request, response: Response) -> dict:
     rec = request.app.state.recommender
     return {"status": "ok" if db == "ok" else "degraded", "database": db,
             "retrieval": rec.retrieval_mode, "courses_indexed": len(rec.signals),
-            "explanations": "template"}
+            "llm": "available" if request.app.state.llm.provider.available() else "unavailable",
+            "explanations": "llm_with_template_fallback"}

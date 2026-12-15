@@ -22,6 +22,13 @@ def _clean_text(v: str) -> str:
     return re.sub(r"\s{2,}", " ", v)
 
 
+def _clean_query(v: str) -> str:
+    v = _clean_text(v)
+    if len(v) < 3:
+        raise ValueError("must contain at least 3 visible characters")
+    return v
+
+
 class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -103,10 +110,24 @@ class RecommendIn(Strict):
     @field_validator("query")
     @classmethod
     def _q(cls, v: str) -> str:
-        v = _clean_text(v)
-        if len(v) < 3:
-            raise ValueError("must contain at least 3 visible characters")
-        return v
+        return _clean_query(v)
+
+
+class ExplainIn(Strict):
+    """Explain an already-shown recommendation list. Facts are rebuilt server-side from the slugs."""
+    query: str = Field(min_length=3, max_length=300)
+    level: Level | None = None
+    slugs: list[Slug] = Field(min_length=1, max_length=10)
+
+    @field_validator("query")
+    @classmethod
+    def _q(cls, v: str) -> str:
+        return _clean_query(v)
+
+    @field_validator("slugs")
+    @classmethod
+    def _unique(cls, v: list[str]) -> list[str]:
+        return list(dict.fromkeys(v))
 
 
 class CourseCard(BaseModel):

@@ -35,6 +35,7 @@ def overview(request: Request, conn: Connection = Depends(get_conn)) -> dict:
                                    FROM pipeline_runs ORDER BY started_at DESC LIMIT 1"""),
         "recommender": {"retrieval": st.retrieval, "sentiment_source": st.sentiment_source,
                         "courses": st.courses, "load_error": st.error},
+        "llm": request.app.state.llm.status(),
     }
 
 

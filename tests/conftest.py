@@ -73,6 +73,11 @@ class _TestDb(BaseSettings):
     test_owner_database_url: str | None = None
     test_database_url: str | None = None
 
+    def __repr__(self) -> str:        # pytest prints fixture values on failure: never show credentials
+        return "_TestDb(<credentials redacted>)"
+
+    __str__ = __repr__
+
 
 @pytest.fixture(scope="session")
 def test_db() -> _TestDb:

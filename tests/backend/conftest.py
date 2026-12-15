@@ -82,7 +82,8 @@ def tfidf_index(app_url: str) -> CourseIndex:
 def make_settings(db, **overrides) -> Settings:
     base = dict(_env_file=None, database_url=db.test_database_url, secret_key=SECRET, environment="test",
                 load_recommender=False, rate_limit_auth="1000/60", rate_limit_recommend="1000/60",
-                rate_limit_default="5000/60", lockout_threshold=3)
+                rate_limit_default="5000/60", rate_limit_llm="1000/60", lockout_threshold=3,
+                llm_enabled=False)
     base.update(overrides)
     return Settings(**base)
 

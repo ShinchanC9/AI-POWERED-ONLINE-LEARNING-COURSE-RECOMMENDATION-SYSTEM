@@ -37,13 +37,16 @@ There is no default administrator account. `create-admin` reads the password fro
 | `POST /api/auth/logout` | public | |
 | `GET /api/auth/me`, `GET /api/auth/session` | user / public | |
 | `POST /api/auth/change-password` | user | Ends all other sessions |
-| `GET /api/courses` | public | `q`, `domain`, `category`, `level`, `min_rating`, `sort`, `page`, `page_size` (â‰¤ 50) |
+| `GET /api/courses` | public | `q`, `domain`, `category`, `level`, `min_rating`, `sort`, `page`, `page_size` (≤ 50) |
 | `GET /api/categories` | public | |
 | `GET /api/courses/{slug}` | public | Includes skills, star histogram, model sentiment, aspects |
 | `GET /api/courses/{slug}/reviews` | public | Paginated; filter by `sentiment` |
 | `GET /api/courses/{slug}/similar` | public | |
 | `POST /api/recommendations` | public, rate-limited | `{query, level?, k?, exclude_saved?}` |
 | `GET /api/me/recommendations` | user | From saved courses and stated interests |
+| `POST /api/recommendations/explain` | public, LLM rate limit (12/min) | `{query, level?, slugs[≤10]}`; grounded Qwen explanations with per-item template fallback (see [LLM.md](LLM.md)) |
+| `GET /api/courses/{slug}/review-summary` | public, LLM rate limit | Strengths and concerns citing real review excerpts |
+| `GET /api/llm/status` | public | Whether the local model is reachable |
 | `PATCH /api/me` | user | `display_name`, `preferred_level`, `interests` |
 | `GET /api/me/saved`, `PUT /api/me/saved/{slug}`, `DELETE /api/me/saved/{slug}` | user | |
 | `GET /api/analytics/overview` | public | Aggregates only; cached for 10 min |
@@ -58,14 +61,14 @@ There is no default administrator account. `create-admin` reads the password fro
 Every recommendation response carries `meta`:
 - `retrieval`: `index` or `fulltext_fallback`;
 - the artifact version and active sentiment model;
-- `explanation_source`: `template` now; `llm` once the Qwen integration answers;
+- `explanation_source`: `template` (instant). The client then requests LLM wording separately from `/api/recommendations/explain`, so a slow or unavailable model never delays results;
 - `latency_ms`.
 
 ## Security controls
 
 | Threat | Control |
 |---|---|
-| Password theft | Argon2id (argon2-cffi defaults, RFC 9106 low-memory profile); transparent rehash on login. Policy: 10â€“128 characters, rejects common or repetitive passwords and ones containing the e-mail name or display name. |
+| Password theft | Argon2id (argon2-cffi defaults, RFC 9106 low-memory profile); transparent rehash on login. Policy: 10–128 characters, rejects common or repetitive passwords and ones containing the e-mail name or display name. |
 | Session theft | Random 256-bit token in an `HttpOnly`, `SameSite=Lax` cookie (`Secure` over HTTPS or in production). Only its SHA-256 digest is stored. Sessions expire after 7 days, or 24 h idle. A new token is issued on login and on password change. Deactivating a user or changing their role ends their sessions at once. |
 | CSRF | Signed double-submit token: a cookie plus an `X-CSRF-Token` header, HMAC'd with `SECRET_KEY`, required on every POST/PUT/PATCH/DELETE. If the browser sends an `Origin`, it must be an allowed origin. |
 | Brute force | Per-IP sliding-window limits (auth 10/min, recommendations 30/min, other 240/min) returning `429` with `Retry-After`. Accounts lock for 15 min after 8 failed logins. |
@@ -103,8 +106,8 @@ Personal recommendations use each user's saved courses (a centroid of item simil
 If the artifact is missing or fails to load, candidates come from PostgreSQL full-text search instead, and `meta.retrieval` reports `fulltext_fallback`. Admins can reload the signals after a pipeline or model publish without restarting the server.
 
 Measured on the real catalogue (3,424 courses, laptop CPU, warm):
-- free-text recommendation: 55â€“75 ms server time;
-- course list and search: 8â€“60 ms;
+- free-text recommendation: 55–75 ms server time;
+- course list and search: 8–60 ms;
 - course detail and similar courses: under 10 ms.
 
 `course_sentiment` became a materialised view (migration 0004) after the plain view made course pages take about 300 ms.

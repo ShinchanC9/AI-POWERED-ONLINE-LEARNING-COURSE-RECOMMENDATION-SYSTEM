@@ -35,6 +35,18 @@ class Settings(BaseSettings):
     lockout_threshold: int = 8
     lockout_minutes: int = 15
 
+    # Local LLM (Ollama). Explanations and review summaries fall back to templates whenever
+    # it is disabled, unreachable, slow or produces text that fails validation.
+    llm_enabled: bool = True
+    ollama_base_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "qwen3.5:4b"
+    llm_timeout_s: float = Field(90.0, ge=5, le=300)
+    llm_num_ctx: int = Field(4096, ge=1024, le=32768)
+    llm_keep_alive: str = Field("10m", pattern=r"^\d+[smh]?$")
+    llm_allow_remote: bool = False      # refuse non-loopback Ollama URLs unless explicitly allowed
+    llm_warmup: bool = False            # load the model into GPU memory at API start
+    rate_limit_llm: str = "12/60"
+
     artifacts_dir: Path = PROJECT_ROOT / "artifacts"
     embedding_device: str = "cpu"         # keep the GPU free for the local LLM
     load_recommender: bool = True

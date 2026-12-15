@@ -23,6 +23,7 @@ api = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.32",
     "argon2-cffi>=23.1",
+    "httpx>=0.28",
 ]
 # torch is installed separately from the CUDA wheel index (see README / docs/ML.md)
 ml = [
@@ -37,7 +38,7 @@ ml = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["pipeline*", "backend*", "ml*"]
+include = ["pipeline*", "backend*", "ml*", "llm*"]
 
 [tool.setuptools.package-data]
 pipeline = ["mappings/*.csv"]
