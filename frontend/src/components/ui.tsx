@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ApiError } from "../api/client";
 import type { Sentiment } from "../api/types";
+import { useReveal } from "../motion";
 
 export function Loading({ label = "Loading" }: { label?: string }) {
   return (
@@ -79,8 +80,9 @@ export function SourceBadge({ source, model }: { source: string; model?: string 
 }
 
 export function Section({ title, actions, children, id }: { title: string; actions?: ReactNode; children: ReactNode; id?: string }) {
+  const ref = useReveal<HTMLElement>();
   return (
-    <section className="section" aria-labelledby={id}>
+    <section ref={ref} className="section" aria-labelledby={id}>
       <div className="section-head">
         <h2 id={id}>{title}</h2>
         {actions}

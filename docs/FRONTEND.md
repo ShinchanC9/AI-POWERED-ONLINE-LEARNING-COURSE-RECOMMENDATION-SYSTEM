@@ -67,6 +67,39 @@ Charts follow the project's data-viz rules:
 
 The palette is blue for positive, neutral grey and red for negative, chosen as a diverging scale with a grey midpoint. It passed the palette validator's CVD separation check (ΔE 19.2 light, 12.6 dark). Dark mode uses its own selected steps rather than an automatic flip. In forced-colours mode, bars get outlines and the neutral segment gets a hatched texture.
 
+## Design system and motion
+
+The interface is dark and data-forward (`src/styles.css`). Each colour has one role:
+
+| Colour | Role |
+|---|---|
+| Blue `#3d7bff` | Anything you can click: buttons, links, focus |
+| Green `#2fd37a` | Good outcomes and higher values: success, higher ratings |
+| Red `#ff5a5f` | Problems and attention: errors, destructive actions |
+| Amber `#f5b83d` | Neutral or caution: warnings, star icons |
+
+Chart colours are separate and unchanged: the validated blue / grey / red sentiment palette, which keeps its CVD separation.
+
+- **Type:** Space Grotesk (headings), Geist (body) and Geist Mono (labels and numbers), all self-hosted through `@fontsource-variable`, so no request goes to a font CDN and the same-origin CSP holds.
+- **3D course galaxy** (`src/components/Galaxy.tsx`, three.js):
+  - every point is one real course, clustered by subject;
+  - cluster size is the real course count, and colour runs from blue to green with the subject's average rating;
+  - only the positions are a seeded layout.
+
+  It is loaded lazily, so three.js stays out of the main bundle. It pauses off screen and in hidden tabs, has a Pause control (WCAG 2.2.2), and renders one still frame under `prefers-reduced-motion`. Without WebGL it shows a text fallback.
+- **Page transitions:** React's `<ViewTransition>` (from the installed `vercel-react-view-transitions` skill).
+  - Routes cross-fade and rise.
+  - The navigation underline slides between links as a shared element.
+  - A course title morphs from its card into the detail heading when the detail data is already cached.
+  - The header is pinned out of the transition.
+- **Micro-interactions** (`src/motion.tsx`):
+  - sections fade up once as they scroll into view, but content already on screen is never hidden;
+  - cards tilt up to 5° under a fine pointer, with a light that follows the cursor;
+  - landing stats count up while screen readers get the final value.
+
+  All of it animates only `transform` and `opacity`.
+- **Accessibility:** `prefers-reduced-motion` disables every animation, tilt and transition. Focus rings are visible everywhere, and placeholders and loading text end with "…" (checked against the installed `web-design-guidelines` skill).
+
 ## Tests
 
 `npm test` runs 29 tests:

@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { ViewTransition, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, qs, safeCourseUrl } from "../api/client";
 import type { CourseDetail, Page, RecommendationsResponse, Review, ReviewInsights, Sentiment } from "../api/types";
 import { ASPECT_LABELS, BarList, ChartFrame, DataTable, SegmentedBar, ShareRows } from "../components/charts";
-import { CourseCard } from "../components/CourseCard";
+import { CourseCard, courseTitleVT } from "../components/CourseCard";
 import { SaveButton } from "../components/SaveButton";
 import { ErrorBox, Loading, Pagination, Section, SentimentPill, SourceBadge, Stars, StatTile, pct } from "../components/ui";
 import { useApi } from "../hooks";
@@ -27,7 +27,9 @@ export function CourseDetailPage() {
       </nav>
       <header className="course-header">
         <div>
-          <h1>{c.title}</h1>
+          <ViewTransition name={courseTitleVT(c.slug)} share="morph">
+            <h1>{c.title}</h1>
+          </ViewTransition>
           <div className="course-facts big">
             <span>{c.provider}</span>
             {c.difficulty && <span className="tag">{c.difficulty}</span>}
