@@ -9,7 +9,7 @@ Status:
 | P2 (HDFS and Hive data) | Done: raw files, bronze tables, reference outputs in HDFS, all registered in Hive and counted on Tez |
 | P3 (Spark processing) | Done: Spark on YARN rebuilds the six curated datasets from the raw CSVs; row-level parity with the existing pipeline passes for all six |
 | P5 (Hive analytics, Spark → PostgreSQL) | Done: five HiveQL reports on Tez, checked against the curated tables; Spark writes them to a PostgreSQL staging schema with its own restricted role; a checked, single-transaction publish makes them visible to the app |
-| P8 (README, demo) | Next |
+| P8 (README, demo) | Done: root README, docs/DEMO.md walkthrough |
 
 ## Analytics and publishing (P5)
 
