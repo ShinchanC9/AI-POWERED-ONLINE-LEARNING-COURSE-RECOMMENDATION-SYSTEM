@@ -17,6 +17,11 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"], dependencies=[De
 CACHE_SECONDS = 600
 _lock = threading.Lock()
 
+BIGDATA_TABLES = ("domain_sentiment", "provider_summary", "skill_summary", "domain_difficulty", "review_length_by_star")
+TOP_PROVIDERS = 15
+MIN_PROVIDER_COURSES = 3
+TOP_SKILLS = 20
+
 
 def overview_data(conn: Connection) -> dict:
     totals = one(conn, """
@@ -83,6 +88,65 @@ def overview(request: Request, conn: Connection = Depends(get_conn)) -> dict:
     data = overview_data(conn)
     with _lock:
         st.analytics_cache = (time.monotonic(), data)
+    return data
+
+
+def bigdata_data(conn: Connection) -> dict:
+    """Reports published by the Hive/Spark pipeline into the analytics schema (read-only)."""
+    present = one(conn, "SELECT bool_and(to_regclass('analytics.' || t) IS NOT NULL) AS ok FROM unnest(CAST(:t AS text[])) AS t",
+                  t=list(BIGDATA_TABLES))
+    latest = one(conn, "SELECT spark_run_id, max(published_at) AS published_at FROM analytics.publish_log "
+                       "GROUP BY spark_run_id ORDER BY max(published_at) DESC LIMIT 1")
+    if not (present and present["ok"]) or latest is None:
+        return {"available": False}
+    tables = rows(conn, "SELECT table_name, row_count::int AS rows, engine FROM analytics.publish_log "
+                        "WHERE spark_run_id = :r ORDER BY table_name", r=latest["spark_run_id"])
+    domains = rows(conn, """
+        SELECT domain_slug, domain, courses::int AS courses, courses_with_reviews::int AS courses_with_reviews,
+               reviews::int AS reviews, round(avg_stars::numeric, 2)::float AS avg_stars,
+               round(star_positive_share, 4)::float AS star_positive_share,
+               round(model_positive_share, 4)::float AS model_positive_share,
+               round(label_agreement, 4)::float AS label_agreement
+        FROM analytics.domain_sentiment ORDER BY reviews DESC, domain_slug""")
+    difficulty = rows(conn, """
+        SELECT domain_slug, domain, difficulty, difficulty_rank::int AS difficulty_rank, courses::int AS courses,
+               rated_courses::int AS rated_courses, round(avg_course_rating::numeric, 2)::float AS avg_course_rating
+        FROM analytics.domain_difficulty ORDER BY domain, difficulty_rank""")
+    lengths = rows(conn, """
+        SELECT stars, reviews::int AS reviews, round(avg_chars::numeric, 1)::float AS avg_chars,
+               round(median_chars::numeric, 1)::float AS median_chars, round(short_share, 4)::float AS short_share,
+               round(english_share, 4)::float AS english_share,
+               round(label_conflict_share, 4)::float AS label_conflict_share
+        FROM analytics.review_length_by_star ORDER BY stars""")
+    providers = rows(conn, """
+        SELECT provider, courses::int AS courses, domains::int AS domains, reviews::int AS reviews,
+               round(avg_course_rating::numeric, 2)::float AS avg_course_rating,
+               round(avg_stars::numeric, 2)::float AS avg_stars,
+               round(star_positive_share::numeric, 4)::float AS star_positive_share
+        FROM analytics.provider_summary WHERE courses >= :m ORDER BY reviews DESC, provider LIMIT :n""",
+                     m=MIN_PROVIDER_COURSES, n=TOP_PROVIDERS)
+    skills = rows(conn, """
+        SELECT skill, courses::int AS courses, domains::int AS domains, providers::int AS providers,
+               round(avg_course_rating::numeric, 2)::float AS avg_course_rating, reviews::int AS reviews
+        FROM analytics.skill_summary ORDER BY courses DESC, skill LIMIT :n""", n=TOP_SKILLS)
+    return {"available": True, "run": {"spark_run_id": latest["spark_run_id"], "published_at": latest["published_at"],
+                                       "tables": tables},
+            "min_provider_courses": MIN_PROVIDER_COURSES,
+            "domain_sentiment": domains, "domain_difficulty": difficulty, "review_length_by_star": lengths,
+            "top_providers": providers, "top_skills": skills}
+
+
+@router.get("/bigdata")
+def bigdata(request: Request, conn: Connection = Depends(get_conn)) -> dict:
+    st = request.app.state
+    with _lock:
+        cached = getattr(st, "bigdata_cache", None)
+        if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
+            return cached[1]
+    data = bigdata_data(conn)
+    if data["available"]:                      # an unpublished state is cheap and must show up as soon as it changes
+        with _lock:
+            st.bigdata_cache = (time.monotonic(), data)
     return data
 
 

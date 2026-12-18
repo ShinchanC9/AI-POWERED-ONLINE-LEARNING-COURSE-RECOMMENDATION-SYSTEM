@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tez for Hive 4.1. Tez containers run on JDK 17 (Hive requirement); Hadoop daemons stay on JDK 11. -->
+<configuration>
+  <property><name>tez.lib.uris</name><value>${fs.defaultFS}/apps/tez/tez.tar.gz</value></property>
+  <property><name>tez.use.cluster.hadoop-libs</name><value>false</value></property>
+
+  <property><name>tez.am.resource.memory.mb</name><value>1024</value></property>
+  <property><name>tez.am.launch.cmd-opts</name><value>-Xmx800m</value></property>
+  <property><name>tez.task.resource.memory.mb</name><value>768</value></property>
+  <property><name>tez.task.launch.cmd-opts</name><value>-Xmx600m</value></property>
+  <property><name>tez.am.launch.env</name><value>JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64</value></property>
+  <property><name>tez.task.launch.env</name><value>JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64</value></property>
+
+  <!-- Single node: fetch shuffle data from local disk instead of over HTTP. -->
+  <property><name>tez.runtime.optimize.local.fetch</name><value>true</value></property>
+  <property><name>tez.am.container.reuse.enabled</name><value>true</value></property>
+  <property><name>tez.am.view-acls</name><value>hadoop</value></property>
+  <property><name>tez.am.modify-acls</name><value>hadoop</value></property>
+</configuration>

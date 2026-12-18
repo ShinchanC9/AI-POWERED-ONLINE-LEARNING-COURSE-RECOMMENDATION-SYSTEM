@@ -1,6 +1,8 @@
 """Request dependencies: DB connection, authentication, authorisation, CSRF and rate limits."""
 from __future__ import annotations
 
+import ipaddress
+
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -44,9 +46,14 @@ def get_conn(request: Request) -> Iterator[Connection]:
 
 def client_ip(request: Request) -> str:
     if request.app.state.settings.trust_proxy_headers:
-        fwd = request.headers.get("x-forwarded-for", "")
-        if fwd:
-            return fwd.split(",")[0].strip()[:64]
+        # Only the entries our own proxies appended are trustworthy: count proxy_hops from the right.
+        parts = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",")]
+        hops = request.app.state.settings.proxy_hops
+        if len(parts) >= hops and parts[-hops] and len(parts[-hops]) <= 64:
+            try:
+                return str(ipaddress.ip_address(parts[-hops]))
+            except ValueError:
+                pass
     return request.client.host if request.client else "unknown"
 
 

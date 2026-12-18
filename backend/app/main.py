@@ -13,14 +13,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from backend.app.config import Settings, get_settings
+from backend.app.config import ConfigError, Settings, get_settings
 from backend.app.db import make_engine
 from backend.app.deps import csrf_protect
 from backend.app.middleware import SecurityMiddleware
 from backend.app.routers import admin, analytics, auth, courses, health, me, recommendations
 from backend.app.routers import llm as llm_routes
 from backend.app.security import RateLimiter
+from backend.app.spa import SPAStaticFiles
 from backend.app.services.recommender import Recommender
 from llm.ollama import OllamaProvider
 from llm.provider import DisabledProvider
@@ -40,6 +42,11 @@ def build_llm(settings: Settings) -> LLMService:
 def create_app(settings: Settings | None = None, recommender: Recommender | None = None,
                llm_service: LLMService | None = None) -> FastAPI:
     settings = settings or get_settings()
+    problems = settings.production_problems()
+    if problems:
+        raise ConfigError("Unsafe production configuration: " + "; ".join(problems))
+    if settings.serve_frontend and not (settings.frontend_dist / "index.html").is_file():
+        raise ConfigError("SERVE_FRONTEND is on but FRONTEND_DIST has no built index.html (run the frontend build)")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
     @asynccontextmanager
@@ -68,6 +75,8 @@ def create_app(settings: Settings | None = None, recommender: Recommender | None
     app.state.analytics_cache = None
     app.state.llm = llm_service or build_llm(settings)
 
+    if "*" not in settings.allowed_hosts:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                        allow_headers=["content-type", "x-csrf-token", "x-request-id"], max_age=600)
@@ -96,4 +105,6 @@ def create_app(settings: Settings | None = None, recommender: Recommender | None
 
     for r in (health, auth, courses, recommendations, llm_routes, me, analytics, admin):
         app.include_router(r.router)
+    if settings.serve_frontend:      # last, so it can never shadow an API route
+        app.mount("/", SPAStaticFiles(directory=settings.frontend_dist), name="spa")
     return app

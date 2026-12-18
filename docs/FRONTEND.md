@@ -30,7 +30,7 @@ The Vite dev server proxies `/api` to the API. The browser therefore only ever t
 | `/courses` | public | Catalogue search with filters (domain, category, level, rating, sort), kept in the URL | `/api/courses`, `/api/categories` |
 | `/courses/:slug` | public | Course facts, review statistics (stars vs. model sentiment, aspects), on-demand AI review summary with quoted evidence, reviews filtered by sentiment, similar courses | `/api/courses/{slug}`, `…/reviews`, `…/similar`, `…/review-summary` |
 | `/recommend` | public | Request → ranked list with score breakdown; AI explanations replace the standard reasons when they arrive | `POST /api/recommendations`, `POST /api/recommendations/explain` |
-| `/analytics` | public | Review analytics: sentiment shares, star distribution, aspects, domains, levels, languages | `/api/analytics/overview` |
+| `/analytics` | public | Review analytics: sentiment shares, star distribution, aspects, domains, levels, languages; plus a Big Data section (Hive/Spark reports published to PostgreSQL: sentiment by subject, review length, top providers and skills, subject by difficulty) | `/api/analytics/overview`, `/api/analytics/bigdata` |
 | `/login`, `/register` | public | Argon2-backed sign-in and registration with field errors from the password policy | `/api/auth/*` |
 | `/dashboard` | signed in | Personal recommendations, saved courses, learning profile (level, interests), password change | `/api/me/*`, `/api/auth/change-password` |
 | `/admin` | admin role | Service status, 7-day traffic, pipeline runs (stages, data-quality checks, dataset sources and licences), models and metrics, user management, audit log, reload ranking signals | `/api/admin/*` |

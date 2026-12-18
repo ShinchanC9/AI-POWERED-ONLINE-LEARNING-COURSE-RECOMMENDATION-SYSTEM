@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hive 4.1 Metastore + HiveServer2, loopback-only. The metastore database password is NOT here:
+     it is read from a Hadoop credential store kept outside the repository (see docs/BIGDATA.md). -->
+<configuration>
+  <!-- Metastore database: a separate PostgreSQL database and least-privilege role. -->
+  <property><name>javax.jdo.option.ConnectionURL</name>
+    <value>jdbc:postgresql://127.0.0.1:5433/hive_metastore</value></property>
+  <property><name>javax.jdo.option.ConnectionDriverName</name><value>org.postgresql.Driver</value></property>
+  <property><name>javax.jdo.option.ConnectionUserName</name><value>hive_ms</value></property>
+  <property><name>hadoop.security.credential.provider.path</name>
+    <value>jceks://file/home/hadoop/.secrets/hive.jceks</value></property>
+  <property><name>datanucleus.schema.autoCreateAll</name><value>false</value></property>
+  <property><name>hive.metastore.schema.verification</name><value>true</value></property>
+
+  <!-- Metastore service -->
+  <property><name>hive.metastore.uris</name><value>thrift://127.0.0.1:9083</value></property>
+  <property><name>hive.metastore.thrift.bind.host</name><value>127.0.0.1</value></property>
+  <property><name>hive.metastore.warehouse.dir</name><value>/warehouse</value></property>
+  <property><name>hive.metastore.warehouse.external.dir</name><value>/warehouse</value></property>
+  <!-- Hive 4.1.0 is EOL; 4.2.1 fixed a vulnerability in the metastore's direct-SQL partition
+       path. Spark documents metastore clients only up to 4.1.0, so we stay on 4.1.0 and turn
+       direct SQL off: every metastore query then goes through DataNucleus/JDO instead
+       (slower on huge partition counts, irrelevant at this project's size). The other two
+       4.2.1 fixes cover HiveServer2 SAML (we use none) and Avro schema URLs (we use no Avro). -->
+  <property><name>hive.metastore.try.direct.sql</name><value>false</value></property>
+  <property><name>hive.metastore.try.direct.sql.ddl</name><value>false</value></property>
+
+  <!-- HiveServer2: loopback-only, queries run as the service user. -->
+  <property><name>hive.server2.thrift.bind.host</name><value>127.0.0.1</value></property>
+  <property><name>hive.server2.thrift.port</name><value>10000</value></property>
+  <property><name>hive.server2.webui.host</name><value>127.0.0.1</value></property>
+  <property><name>hive.server2.webui.port</name><value>10002</value></property>
+  <property><name>hive.server2.enable.doAs</name><value>false</value></property>
+  <property><name>hive.server2.authentication</name><value>NONE</value></property>
+  <property><name>hive.server2.tez.initialize.default.sessions</name><value>false</value></property>
+
+  <!-- Execution on Tez with containers sized for the 2.5 GB YARN pool. -->
+  <property><name>hive.execution.engine</name><value>tez</value></property>
+  <property><name>hive.tez.container.size</name><value>768</value></property>
+  <property><name>hive.tez.java.opts</name><value>-Xmx600m</value></property>
+  <property><name>hive.exec.scratchdir</name><value>/tmp/hive</value></property>
+  <property><name>hive.stats.autogather</name><value>true</value></property>
+</configuration>
