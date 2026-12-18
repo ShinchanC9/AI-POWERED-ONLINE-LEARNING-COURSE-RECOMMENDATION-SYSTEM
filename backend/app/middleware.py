@@ -57,8 +57,9 @@ class SecurityMiddleware:
                     (b"cross-origin-opener-policy", b"same-origin"),
                     (b"cross-origin-resource-policy", b"same-origin"),
                     (b"permissions-policy", b"camera=(), microphone=(), geolocation=()"),
-                    (b"cache-control", b"no-store"),
                 ]
+                if not any(k.lower() == b"cache-control" for k, _ in h):
+                    h.append((b"cache-control", b"no-store"))
                 if not any(k.lower() == b"content-security-policy" for k, _ in h):
                     # API responses are data, never documents to render.
                     h.append((b"content-security-policy", b"default-src 'none'; frame-ancestors 'none'"))

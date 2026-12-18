@@ -27,6 +27,8 @@ python -m bigdata.publish <manifest>   as course_owner, one transaction → Post
 | `domain_difficulty` | 54 | Domain × difficulty: courses and average rating |
 | `review_length_by_star` | 5 | Per star rating: reviews, average and median length, short, English and label-conflict shares |
 
+**In the app.** The Review analytics page (`/analytics`) ends with a "Big Data pipeline (Hadoop · Hive · Spark)" section fed by `GET /api/analytics/bigdata`. It shows the latest published run (run id, time, row counts per table), sentiment by subject (stars vs model), review length by star, top providers and skills, and subject by difficulty, all read from `analytics.*` with SELECT only. Before anything is published the endpoint answers `{"available": false}` and the page shows a short note.
+
 **Checks** (`analytics.sh`, last run 2026-12-18, all PASS, Hive time 26 s): course totals equal 3,424, linked-review totals 94,666, skill count 6,148, skill links 34,251, all-review total 137,304, each computed independently from the `coursedb.*` tables.
 
 **Who can do what in PostgreSQL** (tested 2026-12-18):

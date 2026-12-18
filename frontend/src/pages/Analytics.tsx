@@ -15,6 +15,18 @@ interface Overview {
   most_positive_courses: { slug: string; title: string; provider: string; n_reviews: number; avg_stars: number; share_positive: number | null }[];
 }
 
+interface BigData {
+  available: boolean;
+  run?: { spark_run_id: string; published_at: string; tables: { table_name: string; rows: number; engine: string }[] };
+  min_provider_courses?: number;
+  domain_sentiment?: { domain_slug: string | null; domain: string | null; courses: number; courses_with_reviews: number; reviews: number; avg_stars: number | null;
+    star_positive_share: number | null; model_positive_share: number | null; label_agreement: number | null }[];
+  domain_difficulty?: { domain_slug: string | null; domain: string | null; difficulty: string; difficulty_rank: number; courses: number; rated_courses: number; avg_course_rating: number | null }[];
+  review_length_by_star?: { stars: number; reviews: number; avg_chars: number; median_chars: number; short_share: number; english_share: number; label_conflict_share: number }[];
+  top_providers?: { provider: string; courses: number; domains: number; reviews: number; avg_course_rating: number | null; avg_stars: number | null; star_positive_share: number | null }[];
+  top_skills?: { skill: string; courses: number; domains: number; providers: number; avg_course_rating: number | null; reviews: number }[];
+}
+
 const LANG: Record<string, string> = { en: "English", es: "Spanish", und: "Too short to tell", pt: "Portuguese", fr: "French",
   ru: "Russian", de: "German", it: "Italian", zh: "Chinese", ar: "Arabic", tr: "Turkish" };
 
@@ -26,6 +38,84 @@ function parts(dist: { label: string; n: number }[]): Part[] {
     { key: "neutral", label: "Neutral", value: get("neutral") },
     { key: "negative", label: "Negative", value: get("negative") },
   ];
+}
+
+function BigDataSection() {
+  const { data: b, error, loading, reload } = useApi<BigData>("/api/analytics/bigdata");
+  const head = <><h2>Big Data pipeline (Hadoop · Hive · Spark)</h2></>;
+  if (loading && !b) return <section className="section">{head}<Loading /></section>;
+  if (error) return <section className="section">{head}<ErrorBox error={error} onRetry={reload} /></section>;
+  if (!b) return null;
+  if (!b.available || !b.run) return <section className="section">{head}<p className="muted">Big Data analytics not published yet.</p></section>;
+
+  const name = (d: string | null) => d ?? "Uncategorised";
+  const domains = b.domain_sentiment ?? [];
+  const lengths = b.review_length_by_star ?? [];
+  const difficulty = b.domain_difficulty ?? [];
+  const levels = [...new Map(difficulty.map((d) => [d.difficulty, d.difficulty_rank])).entries()].sort((a, c) => a[1] - c[1]).map(([l]) => l);
+  const diffDomains = [...new Set(difficulty.map((d) => name(d.domain)))];
+  const cell = (dom: string, lvl: string) => {
+    const d = difficulty.find((x) => name(x.domain) === dom && x.difficulty === lvl);
+    return d ? `${d.courses.toLocaleString()}${d.avg_course_rating != null ? ` · ${d.avg_course_rating.toFixed(2)}` : ""}` : "–";
+  };
+  const when = new Date(b.run.published_at).toLocaleString();
+
+  return (
+    <section className="section">
+      {head}
+      <p className="muted small-text">
+        Computed by Hive on Tez over the curated Hadoop tables, then published by Spark to PostgreSQL. Run {b.run.spark_run_id}, published {when}
+        {" "}({b.run.tables.map((t) => `${t.table_name}: ${t.rows.toLocaleString()} rows`).join(", ")}).
+      </p>
+      <div className="chart-grid">
+        <ChartFrame title="Sentiment by subject: stars vs model" subtitle="Share of reviews that are positive, by star rating and by the sentiment model"
+          table={<DataTable head={["Subject", "Reviews", "Avg stars", "Positive (stars)", "Positive (model)", "Agreement"]}
+            rows={domains.map((d) => [name(d.domain), d.reviews.toLocaleString(), d.avg_stars?.toFixed(2) ?? "–", pct(d.star_positive_share, 1), pct(d.model_positive_share, 1), pct(d.label_agreement, 1)])} />}>
+          <div className="stack">
+            <div className="bar-caption">Positive share from star ratings</div>
+            <BarList max={1} format={(v) => pct(v, 1)} data={domains.map((d) => ({ label: name(d.domain), value: d.star_positive_share ?? 0 }))} />
+            <div className="bar-caption">Positive share from the model</div>
+            <BarList max={1} format={(v) => pct(v, 1)} data={domains.map((d) => ({ label: name(d.domain), value: d.model_positive_share ?? 0,
+              note: `agrees with stars on ${pct(d.label_agreement, 1)}` }))} />
+          </div>
+        </ChartFrame>
+
+        <ChartFrame title="Review length by star rating" subtitle="Characters per review"
+          table={<DataTable head={["Stars", "Reviews", "Average", "Median", "Short", "English", "Label conflict"]}
+            rows={lengths.map((l) => [`${l.stars} ★`, l.reviews.toLocaleString(), l.avg_chars.toFixed(0), l.median_chars.toFixed(0), pct(l.short_share, 1), pct(l.english_share, 1), pct(l.label_conflict_share, 1)])} />}>
+          <BarList data={[...lengths].reverse().map((l) => ({ label: `${l.stars} ★`, value: l.avg_chars,
+            note: `median ${l.median_chars.toFixed(0)} · ${l.reviews.toLocaleString()} reviews · ${pct(l.label_conflict_share, 1)} label conflict` }))} format={(v) => v.toFixed(0)} />
+        </ChartFrame>
+
+        <ChartFrame title="Top providers by reviews" subtitle={`Providers with at least ${b.min_provider_courses ?? 0} courses`}
+          table={<DataTable head={["Provider", "Courses", "Reviews", "Avg rating", "Avg stars", "Positive (stars)"]}
+            rows={(b.top_providers ?? []).map((p) => [p.provider, p.courses.toLocaleString(), p.reviews.toLocaleString(), p.avg_course_rating?.toFixed(2) ?? "–", p.avg_stars?.toFixed(2) ?? "–", pct(p.star_positive_share, 1)])} />}>
+          <BarList format={compact} data={(b.top_providers ?? []).map((p) => ({ label: p.provider, value: p.reviews,
+            note: `${p.courses.toLocaleString()} courses · average rating ${p.avg_course_rating?.toFixed(2) ?? "–"}` }))} />
+        </ChartFrame>
+
+        <ChartFrame title="Most common skills" subtitle="Courses teaching each skill"
+          table={<DataTable head={["Skill", "Courses", "Subjects", "Providers", "Avg rating", "Reviews"]}
+            rows={(b.top_skills ?? []).map((k) => [k.skill, k.courses.toLocaleString(), k.domains, k.providers, k.avg_course_rating?.toFixed(2) ?? "–", k.reviews.toLocaleString()])} />}>
+          <BarList format={compact} data={(b.top_skills ?? []).map((k) => ({ label: k.skill, value: k.courses,
+            note: `${k.domains} subjects · ${k.providers} providers` }))} />
+        </ChartFrame>
+      </div>
+
+      <h3>Subject by difficulty</h3>
+      <p className="muted small-text">Courses · average rating, per subject and level.</p>
+      <div className="table-wrap card">
+        <table className="table">
+          <thead><tr><th scope="col">Subject</th>{levels.map((l) => <th scope="col" key={l}>{l}</th>)}</tr></thead>
+          <tbody>
+            {diffDomains.map((dom) => (
+              <tr key={dom}><th scope="row">{dom}</th>{levels.map((l) => <td className="num" key={l}>{cell(dom, l)}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
 }
 
 export function AnalyticsPage() {
@@ -117,6 +207,8 @@ export function AnalyticsPage() {
           </table>
         </div>
       </section>
+
+      <BigDataSection />
     </div>
   );
 }

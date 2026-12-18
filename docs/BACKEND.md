@@ -81,6 +81,10 @@ Every recommendation response carries `meta`:
 | Database privileges | The API connects as `course_app`. It can only read catalogue, pipeline and ML tables. It writes users, sessions and saved courses, and can only insert into the audit log and usage events. Tests assert `permission denied` for catalogue and audit tampering. |
 | Secrets | `DATABASE_URL` and `SECRET_KEY` come from the environment or `.env` (gitignored; `.env.example` lists the keys). The app refuses to start without a 32+ character secret. |
 | CORS | Explicit origin list with credentials; no wildcard. |
+| Host header attacks | `ALLOWED_HOSTS` is enforced by Starlette `TrustedHostMiddleware`; other `Host` values get `400`. `*` is accepted only outside production. |
+| Spoofed client IP | With `TRUST_PROXY_HEADERS=true` the client address is the `X-Forwarded-For` entry `PROXY_HOPS` places from the right, so client-supplied left entries are ignored. A missing, short or malformed header falls back to the socket peer; with trust off the header is ignored. Rate limits and audit logs use this address. |
+| Frontend serving | `SERVE_FRONTEND=true` serves the built SPA (`FRONTEND_DIST`, default `frontend/dist`) from the API origin: static assets plus an `index.html` fallback for client-side routes. `/api/*` is never shadowed (unknown API paths return a JSON `404`). Security headers still apply, with a same-origin CSP for the SPA. Startup fails if `index.html` is missing. |
+| Unsafe production config | With `ENVIRONMENT=production` the app refuses to start (`ConfigError`) on a placeholder `SECRET_KEY` or database password, wildcard `ALLOWED_HOSTS`, non-https `CORS_ORIGINS`, or a remote Ollama endpoint without https. Invalid settings are reported by name only, never by value. |
 | Supply chain at runtime | Embedding models load from the local cache with `HF_HUB_OFFLINE=1`; no calls to the model hub while serving. |
 | Privacy | Recommendation usage events store counts and latency only, never the query text. Review data contains no reviewer names. |
 
