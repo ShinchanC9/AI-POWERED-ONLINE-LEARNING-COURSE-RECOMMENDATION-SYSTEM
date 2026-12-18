@@ -8,7 +8,38 @@ Status:
 | P1 | Done: HDFS, YARN, Hive 4.1.0 (Metastore, HiveServer2, Tez) and Spark 4.1.4 are installed, running and smoke-tested |
 | P2 (HDFS and Hive data) | Done: raw files, bronze tables, reference outputs in HDFS, all registered in Hive and counted on Tez |
 | P3 (Spark processing) | Done: Spark on YARN rebuilds the six curated datasets from the raw CSVs; row-level parity with the existing pipeline passes for all six |
-| P5 (Hive analytics, Spark → PostgreSQL) | Next |
+| P5 (Hive analytics, Spark → PostgreSQL) | Done: five HiveQL reports on Tez, checked against the curated tables; Spark writes them to a PostgreSQL staging schema with its own restricted role; a checked, single-transaction publish makes them visible to the app |
+| P8 (README, demo) | Next |
+
+## Analytics and publishing (P5)
+
+```
+analytics.sh   HiveServer2 + Tez runs bigdata/hive/analytics.hql → analytics.* (external Parquet, /coursedb/analytics/<run>/)
+publish.sh     Spark on YARN reads analytics.* → JDBC as spark_writer → PostgreSQL bigdata_staging.*
+python -m bigdata.publish <manifest>   as course_owner, one transaction → PostgreSQL analytics.* (app reads, SELECT only)
+```
+
+| Report (Hive) | Rows | What it shows |
+|---|---|---|
+| `domain_sentiment` | 12 | Per domain: courses, reviews, average stars, star-derived vs model positive share, label agreement |
+| `provider_summary` | 184 | Per provider: courses, rated courses, average rating, domains, reviews, average stars |
+| `skill_summary` | 6,148 | Per skill: courses, domains, providers, average course rating, reviews |
+| `domain_difficulty` | 54 | Domain × difficulty: courses and average rating |
+| `review_length_by_star` | 5 | Per star rating: reviews, average and median length, short, English and label-conflict shares |
+
+**Checks** (`analytics.sh`, last run 2026-12-18, all PASS, Hive time 26 s): course totals equal 3,424, linked-review totals 94,666, skill count 6,148, skill links 34,251, all-review total 137,304, each computed independently from the `coursedb.*` tables.
+
+**Who can do what in PostgreSQL** (tested 2026-12-18):
+
+| Role | Can | Cannot (each tried, each denied) |
+|---|---|---|
+| `spark_writer` | Connect to `coursedb` (limit 5); create and replace tables in `bigdata_staging` | Read `courses` or `users`, read `analytics.*`, create tables in `analytics` or `public` |
+| `course_owner` | Run `bigdata.publish`: check staged row counts, replace `analytics.*`, write `analytics.publish_log` | – |
+| `course_app` (API) | Read `analytics.*` | Read `bigdata_staging.*`, delete from `analytics.*` |
+
+- **Rollback, tested.** A manifest claiming one row more than was staged made `bigdata.publish` fail. The transaction rolled back, and both the publish log and the published tables were unchanged.
+- **The `spark_writer` password** is 40 random characters in `~/.secrets/spark.jceks` inside WSL (`spark_pg_secret.sh`). Spark reads it through Hadoop's `Configuration.getPassword`, so it is never in argv, the environment or a file at runtime. PostgreSQL received only a SCRAM verifier (`bigdata/pg_spark_role.py`), and the plaintext was shredded.
+- **Schema.** Migration `0006` creates `analytics` and `analytics.publish_log`; `bigdata_staging` is created by `pg_spark_role.py` (it needs a superuser to grant to a new role).
 
 ## Data in HDFS (P2): `bigdata/scripts/ingest.sh all`
 
@@ -237,6 +268,9 @@ Scripts in `bigdata/scripts/`:
 - `smoke.sh`: the live smoke tests
 - `ingest.sh`: P2, files into HDFS, bronze tables, Hive tables and count verification
 - `curate.sh`: P3, runs the Spark curation job and copies the output to D: for parity
+- `analytics.sh`: P5, the HiveQL reports on Tez plus their checks
+- `publish.sh`: P5, Spark JDBC copy of the reports into PostgreSQL staging
+- `spark_pg_secret.sh`: create, rotate and shred the `spark_writer` password
 
 ### Parity references (run `20261214T225623Z-5f6f`)
 
