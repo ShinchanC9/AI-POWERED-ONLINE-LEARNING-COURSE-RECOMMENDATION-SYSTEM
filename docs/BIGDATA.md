@@ -6,7 +6,65 @@ Status:
 |---|---|
 | P0 | Done |
 | P1 | Done: HDFS, YARN, Hive 4.1.0 (Metastore, HiveServer2, Tez) and Spark 4.1.4 are installed, running and smoke-tested |
-| P2 (HDFS and Hive data) | Next |
+| P2 (HDFS and Hive data) | Done: raw files, bronze tables, reference outputs in HDFS, all registered in Hive and counted on Tez |
+| P3 (Spark processing) | Done: Spark on YARN rebuilds the six curated datasets from the raw CSVs; row-level parity with the existing pipeline passes for all six |
+| P5 (Hive analytics, Spark → PostgreSQL) | Next |
+
+## Data in HDFS (P2): `bigdata/scripts/ingest.sh all`
+
+| HDFS path | Hive table | What it is |
+|---|---|---|
+| `/coursedb/raw/<source>/<sha12>/` | – | The raw CSVs (manifest role "input" only) and their manifest; sha256 checked against the manifest |
+| `/coursedb/bronze/<source>/<sha12>/` | `bronze.courses_2021`, `bronze.reviews_by_course` | Spark: raw CSV → Parquet, every column as text, header checked, `source_row` kept |
+| `/coursedb/curated/<spark_run>/<dataset>/` | `coursedb.<dataset>` | Spark curated output (P3) |
+| `/coursedb/reference/polars/<run>/`, `/coursedb/reference/postgres/<run>/` | `reference.polars_*`, `reference.pg_*` | Outputs of the existing pipeline, for parity |
+| `/coursedb/models/sentiment/<artifact>/`, `/coursedb/models/themes/<artifact>/` | `reference.sentiment_review_predictions`, `reference.themes_course_aspects` | GPU model outputs from Windows |
+
+- **Files are immutable.** An existing HDFS file is checked against its checksum, never overwritten; new files are uploaded under a temporary name and renamed only after the checksum matches. Re-running `ingest.sh` reports `same`.
+- **Why Spark builds the bronze layer, not Hive.** `Coursera.csv` has 3 records with line breaks inside quoted fields. A line-based reader (Hive's CSV SerDe) would split them into extra rows; Spark's multi-line CSV parser reads 3,522 records, equal to Python's `csv` module.
+- **One explicit Hive schema.** `course_aspects.parquet` stores two counts as unsigned 32-bit integers, which Hive's `LIKE FILE` inference rejects, so that table declares its columns. Hive's `SUM` of both columns equals pyarrow's (74,200 and 65,605).
+
+Last run (2026-12-18), all PASS through HiveServer2 on Tez, with statistics disabled so every count scans the files:
+
+| Table | COUNT(*) | Checked against |
+|---|---|---|
+| bronze.courses_2021 | 3,522 | Python `csv` record count |
+| bronze.reviews_by_course | 140,320 | Python `csv` record count |
+| reference.polars_courses / course_skills / categories / reviews | 3,424 / 34,251 / 56 / 137,304 | Parquet footers |
+| reference.pg_course_review_stats / pg_course_sentiment | 1,152 / 1,152 | Parquet footers |
+| reference.sentiment_review_predictions / themes_course_aspects | 137,304 / 2,909 | Parquet footers |
+
+## Spark processing (P3): `bigdata/scripts/curate.sh`, then `python -m bigdata.check_parity`
+
+`bigdata/jobs/curate.py` re-implements `pipeline/clean_courses.py`, `clean_reviews.py`, `integrate.py` and the two PostgreSQL aggregates with Spark DataFrames, reading the bronze tables:
+- **Text:** Unicode NFC (pandas UDF), invisible characters removed, whitespace collapsed (Java regex with `(?U)`, matching Rust's Unicode `\s`), encoding repairs, provider name corrections.
+- **Duplicates:** exact duplicates and duplicate slugs keep the first record, using the raw CSV row number, as Polars does.
+- **Reviews:** filters, label conflicts, `review_key` (SHA-1 over the same fields), language detection with lingua 2.2.0 and the same settings, linking to courses by slug or approved alias.
+- **Aggregates:** `course_review_stats` rounds as PostgreSQL rounds `numeric`, half away from zero, using exact integer arithmetic. `course_sentiment` joins the GPU predictions read from HDFS.
+
+Output goes to `/coursedb/curated/<spark_run>/`, is registered as `coursedb.*`, and is copied to `artifacts/bigdata/curated/<spark_run>/` for the parity check.
+
+Parity result, run `spark-20261218T062819Z` against pipeline run `20261214T225623Z-5f6f` (report in `parity.json` in that folder):
+
+| Dataset | Rows (reference = Spark) | Columns compared | Result |
+|---|---|---|---|
+| courses | 3,424 | 11 | PASS |
+| course_skills | 34,251 | 2 | PASS |
+| categories | 56 | 1 | PASS |
+| reviews | 137,304 | 11 | PASS |
+| course_review_stats | 1,152 | 10 | PASS |
+| course_sentiment | 1,152 | 5 | PASS |
+
+"PASS" means:
+- the same keys, with no missing, unexpected, duplicate or null keys;
+- the same columns and type families;
+- every value equal: text exactly, numbers within the dataset's tolerance (`bigdata/datasets.py`).
+
+**The check catches small differences.** Changing one review's language, or adding 0.001 to one average, makes it fail.
+
+**Not checked:** `course_aspects`, which is produced by the GPU themes step and not recomputed in Spark.
+
+**Resources:** the job runs one single-core executor. lingua needs about 240 MB resident, but its native library maps more address space than Spark's Python limit allows, so the Python share is moved into `memoryOverhead` (container 1,536 MB, plus the 768 MB AM, inside the 2,560 MB YARN pool).
 
 ## Running the cluster
 
@@ -120,14 +178,16 @@ Not tested: an attempt from a second physical machine on the LAN.
 ## Architecture
 
 ```
-Kaggle zips ─► existing Polars ingestion, validation, cleaning (Windows .venv)
-                 │  raw originals + clean Parquet
+Kaggle zips ─► existing Polars ingestion and checksums (Windows .venv), raw snapshot on D:
                  ▼
-            HDFS /coursedb/raw/<source>/<sha256>/  (immutable)   /coursedb/clean/<run_id>/
+            HDFS /coursedb/raw/<source>/<sha12>/  (immutable, sha256-checked)
                  ▼
-            Hive Metastore 4.1 (PostgreSQL database hive_metastore) ── HiveServer2 + Tez (HiveQL analytics)
+            Spark on YARN: bronze (raw CSV → Parquet)  → /coursedb/bronze/
                  ▼
-            Spark 4.1.3 on YARN: integration, course features, aggregations, MLlib  → /warehouse/curated.db
+            Spark 4.1.4 on YARN: cleaning, integration, aggregations → /coursedb/curated/<spark_run>/
+                 │        (registered in the Hive Metastore 4.1, PostgreSQL database hive_metastore)
+                 ▼
+            HiveServer2 + Tez (HiveQL analytics)
                  ▼
             Spark JDBC → PostgreSQL staging → existing atomic publish → FastAPI → React
 GPU models (XLM-R, MiniLM) stay on Windows. Their Parquet output is written to D:, and WSL puts it into HDFS.
@@ -160,6 +220,11 @@ Chosen because every pairing is documented by the projects themselves (see the a
 | `bigdata/metastore_db.py` | Creates and re-keys the `hive_ms` role and `hive_metastore` database, with a client-side SCRAM verifier | `tests/bigdata/test_metastore_db.py`, plus a live login |
 | `bigdata/scripts/` | See the list below | Run live against the cluster |
 | `bigdata/jobs/smoke_hive_table.py` | Spark job: read a Hive table by name and aggregate it | `smoke.sh spark` |
+| `bigdata/jobs/contracts.py` | Raw CSV column contracts for Spark (same headers as `pipeline/contracts.py`) | `tests/bigdata/test_jobs_contracts.py` |
+| `bigdata/jobs/bronze.py` | Spark job: raw CSV → bronze Parquet table | `ingest.sh bronze` / `verify` |
+| `bigdata/jobs/transforms.py` | Pipeline rules restated for Spark workers | `tests/bigdata/test_jobs_transforms.py` (identical on all real values) |
+| `bigdata/jobs/curate.py` | Spark job: the six curated datasets | `bigdata/check_parity.py` |
+| `bigdata/check_parity.py` | Parity of a Spark run against the references | Live run above |
 | `bigdata/requirements-spark.txt` | Pinned PySpark worker packages | – |
 | `scripts/bigdata.ps1` | Windows entry point: keep-alive, start and stop per profile, audit, smoke | Run live |
 
@@ -170,6 +235,8 @@ Scripts in `bigdata/scripts/`:
 - `hdfs_layout.sh`: create the HDFS folders and upload the Tez and Spark archives
 - `metastore_secret.sh`: create, rotate and shred the metastore password
 - `smoke.sh`: the live smoke tests
+- `ingest.sh`: P2, files into HDFS, bronze tables, Hive tables and count verification
+- `curate.sh`: P3, runs the Spark curation job and copies the output to D: for parity
 
 ### Parity references (run `20261214T225623Z-5f6f`)
 
@@ -187,7 +254,7 @@ Most course-level aggregation is not in Polars today. It lives in PostgreSQL mat
 
 ## Decisions and known constraints
 
-- **Cleaning stays in Polars.** Language detection and text cleaning remain in the existing Polars stage; `lingua` needs about 1 GB per process, which does not fit a Spark Python worker on this laptop. Spark takes over from the clean layer.
+- **Cleaning runs in Spark too.** An earlier estimate said lingua needs about 1 GB per process. Measured in low-accuracy mode, it peaks at 238 MB, so Spark now does the full cleaning from the raw CSVs. The Polars pipeline stays as the reference and as the loader that works without the cluster.
 - **Spark writes external tables.** It writes Parquet as Hive *external* tables with explicit `/warehouse` locations, avoiding Hive 4's managed-table (ACID) conversion, which Spark cannot write.
 - **Aspect parity needs labels that aren't stored yet.** The sentence-level sentiment labels behind the aspect statistics are not persisted, so a GPU export step is needed before Spark can recompute them.
 - **No collaborative filtering without real data.** ALS is not used unless genuine interaction data exists; no learner activity is generated.

@@ -7,3 +7,5 @@ pyarrow==26.0.1
 python-dateutil==4.0.0
 pytz==2026.6
 tzdata==2026.6
+# Language identification, same version as the Windows pipeline (pipeline/language.py).
+lingua-language-detector==2.2.0
